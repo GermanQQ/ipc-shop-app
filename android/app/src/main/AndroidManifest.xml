@@ -1,0 +1,59 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Спільний дозвіл для IPC. signature = видається лише застосункам,
+         підписаним тим самим ключем (debug-збірки на одному Mac — так). -->
+    <permission
+        android:name="com.ipcdemo.permission.IPC"
+        android:label="IPC demo"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.ipcdemo.permission.IPC" />
+
+    <application
+        android:label="Shop"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <!-- Вимикаємо вбудовану навігацію Flutter за deep link: обробляємо посилання самі -->
+            <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- shopdemo://auth?account=…&token=… — Auth повертає користувача в Shop з результатом входу -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="shopdemo" />
+            </intent-filter>
+        </activity>
+        <meta-data android:name="flutterEmbedding" android:value="2" />
+    </application>
+
+    <!-- Package visibility (Android 11+): без цього Auth для Shop «не існує»:
+         getLaunchIntentForPackage поверне null, bindService — false. -->
+    <queries>
+        <package android:name="com.ipcdemo.ipc_auth" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="authdemo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>
