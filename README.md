@@ -38,3 +38,14 @@ iOS: у Xcode відкрийте `ios/Runner.xcworkspace`, у Signing & Capabili
 | Ідентифікатор | `com.ipcdemo.ipc_shop` | `com.ipcdemo.ipcShop` |
 | URL scheme | `shopdemo://` | `shopdemo://` |
 | Бачить Auth через | `<queries>` у маніфесті | `LSApplicationQueriesSchemes` в Info.plist |
+
+## Структура коду
+
+```
+lib/
+  main.dart            точка входу
+  app.dart             MaterialApp і тема
+  theme.dart           кольори і тексти
+  *_controller.dart    уся логіка IPC (ChangeNotifier); UI тільки показує стан і викликає методи
+  ui/                  екран і віджети
+```
