@@ -136,9 +136,11 @@ packages:
   ipc_bridge:
     dependency: "direct main"
     description:
-      path: "../ipc-bridge"
-      relative: true
-    source: path
+      path: "."
+      ref: main
+      resolved-ref: "78bf5fd2540afe646a5d08d9dd05c4284d278b92"
+      url: "https://github.com/GermanQQ/ipc-bridge.git"
+    source: git
     version: "0.0.1"
   leak_tracker:
     dependency: transitive
