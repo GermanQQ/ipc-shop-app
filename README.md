@@ -3,6 +3,8 @@
 Клієнт single sign-on у IPC-демо: отримує сесію від [Auth](https://github.com/GermanQQ/ipc-auth-app) кожним механізмом IPC.
 Нативний код: [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
 
+**Демо-відео:** [ipc-bridge → Демо](https://github.com/GermanQQ/ipc-bridge#демо)
+
 <p>
   <img src="docs/screenshots/android.png" width="300" alt="Shop на Android після входу через Auth">
   <img src="docs/screenshots/ios.png" width="300" alt="Shop на iOS після входу без пароля">
