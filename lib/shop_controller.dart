@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io' show Platform;
+import 'dart:math';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/widgets.dart';
@@ -37,12 +38,23 @@ class ShopController extends ChangeNotifier {
   /// Хто залогінений в Auth за останньою відповіддю (Messenger на Android, App Group на iOS).
   String? authAnswer;
 
-  /// Запит входу для Auth: authdemo://login?client=Shop&callback=shopdemo://auth
-  static final loginUrl = Uri(
-    scheme: IpcIds.authScheme,
-    host: 'login',
-    queryParameters: {'client': 'Shop', 'callback': '${IpcIds.shopScheme}://auth'},
-  ).toString();
+  /// state останнього запиту входу: Auth має повернути його без змін.
+  String? _pendingState;
+
+  /// Запит входу для Auth: authdemo://login?client=Shop&callback=shopdemo://auth&state=…
+  ///
+  /// state — випадковий рядок на кожен запит. Відповідь без нього або з іншим state
+  /// (наприклад, підкинута чужим застосунком через shopdemo://auth?token=…) відкидаємо.
+  static String loginUrl(String state) => Uri(
+        scheme: IpcIds.authScheme,
+        host: 'login',
+        queryParameters: {'client': 'Shop', 'callback': '${IpcIds.shopScheme}://auth', 'state': state},
+      ).toString();
+
+  static String _newState() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
 
   void start() {
     _ipc.pid().then((p) => _update(() => pid = p));
@@ -72,7 +84,10 @@ class ShopController extends ChangeNotifier {
   // ───────────────────────── Обидві платформи: вхід через Auth ─────────────────────────
 
   /// Відкриває Auth із запитом входу; відповідь прийде deep link-ом у [_onDeepLink].
-  Future<void> loginViaAuth() => log.call('openUrl $loginUrl', () => _ipc.openUrl(loginUrl));
+  Future<void> loginViaAuth() {
+    final url = loginUrl(_pendingState = _newState());
+    return log.call('openUrl $url', () => _ipc.openUrl(url));
+  }
 
   /// Android: просто відкрити Auth за назвою пакета. iOS: поверне UNSUPPORTED.
   Future<void> launchAuth() => log.call(
@@ -151,6 +166,11 @@ class ShopController extends ChangeNotifier {
   void _onDeepLink(Uri uri) {
     if (uri.host != 'auth') return;
     log.add(IpcLogKind.incoming, 'deep link від $authName: $uri');
+    final expected = _pendingState;
+    if (expected == null || uri.queryParameters['state'] != expected) {
+      return log.add(IpcLogKind.error, 'відкинуто: state не збігається з нашим запитом');
+    }
+    _pendingState = null; // одноразовий
     final error = uri.queryParameters['error'];
     if (error != null) return log.add(IpcLogKind.error, 'вхід відхилено: $error');
     _setSession(uri.queryParameters['account'], uri.queryParameters['token'], via: 'deep link');
