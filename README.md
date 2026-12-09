@@ -1,37 +1,49 @@
-# ipc-shop-app: Shop
+# Shop
 
-**Shop** — інтернет-магазин компанії без власного логіну. Він хоче, щоб користувач, який уже увійшов у
-[Auth](https://github.com/GermanQQ/ipc-auth-app), автоматично був залогінений і тут (single sign-on). Увесь нативний код IPC
-лежить у спільній бібліотеці [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
+Клієнт single sign-on у IPC-демо: отримує сесію від [Auth](https://github.com/GermanQQ/ipc-auth-app) кожним механізмом IPC.
+Нативний код: [ipc-bridge](https://github.com/GermanQQ/ipc-bridge).
 
-Інтерфейс світлий, «продуктовий». Кожна плитка — один механізм IPC, і в ній написано:
-- **навіщо** це в реальному застосунку;
-- **що відбувається** між процесами (схема «хто → кому → що»);
+<p>
+  <img src="docs/screenshots/android.png" width="300" alt="Shop на Android після входу через Auth">
+  <img src="docs/screenshots/ios.png" width="300" alt="Shop на iOS після входу без пароля">
+</p>
 
-а журнал унизу виглядає як чат із Auth: наші виклики праворуч, відповіді й push від Auth ліворуч.
+*Шапка з сесією, плитки механізмів і журнал виклику «Розмова з Auth».*
 
-## Плитки
+## Механізми
+
+Кожна плитка показує, навіщо механізм потрібен і що відбувається між процесами.
 
 **Android**
-1. **Увійти через Auth** (відкрити інший застосунок): `intent VIEW authdemo://login` → Auth → `shopdemo://auth?token=…`
-2. **Хто залогінений?** (Messenger): `bindService` → `Message(WHO_IS_LOGGED_IN)` → відповідь через `replyTo`
-3. **Отримати токен** (AIDL): `IIpcService.getToken()` у процесі Auth + `IIpcCallback` для push login/logout
-4. **Вийти всюди** (Broadcast): `sendBroadcast(LOGOUT)` без відповіді, Auth повідомляє всіх клієнтів
+
+| # | Плитка | Механізм | Потік |
+|---|---|---|---|
+| 1 | Увійти через Auth | Deep link | `authdemo://login?state=…` → Auth → `shopdemo://auth?token=…&state=…` |
+| 2 | Хто залогінений? | Messenger | `bindService` → `Message(WHO_IS_LOGGED_IN)` → відповідь через `replyTo` |
+| 3 | Отримати токен | AIDL | `getToken()` у процесі Auth, push login/logout через `IIpcCallback` |
+| 4 | Вийти всюди | Broadcast | `sendBroadcast(LOGOUT)` без відповіді |
 
 **iOS**
-1. **Увійти через Auth** (URL scheme), плюс `canOpenURL` і спроба «за bundle id» → `UNSUPPORTED`
-2. **Увійти без пароля** (Keychain sharing): токен зі спільної access group
-3. **Хто залогінений?** (App Groups + Darwin notification)
-4. **Обмеження iOS**: чому немає Broadcast, Service, AIDL і що з цим робити
+
+| # | Плитка | Механізм |
+|---|---|---|
+| 1 | Увійти через Auth | URL scheme, `canOpenURL`, відкриття за bundle id (`UNSUPPORTED`) |
+| 2 | Увійти без пароля | Спільний Keychain |
+| 3 | Хто залогінений? | App Group + Darwin-сигнал |
+| 4 | Обмеження iOS | Чому немає Broadcast, Service і AIDL |
+
+## Захист
+
+Перед входом Shop генерує випадковий `state` і приймає лише відповідь із тим самим значенням. Чужі посилання `shopdemo://auth?token=…` ігноруються.
 
 ## Запуск
 
 ```bash
 flutter pub get
-flutter run            # Auth має бути встановлений на тому самому пристрої
+flutter run   # Auth має бути встановлений на тому самому пристрої
 ```
 
-iOS: у Xcode відкрийте `ios/Runner.xcworkspace`, у Signing & Capabilities оберіть той самий Team, що й для Auth.
+iOS: у Xcode оберіть той самий Team, що й для Auth.
 
 | | Android | iOS |
 |---|---|---|
@@ -39,13 +51,12 @@ iOS: у Xcode відкрийте `ios/Runner.xcworkspace`, у Signing & Capabili
 | URL scheme | `shopdemo://` | `shopdemo://` |
 | Бачить Auth через | `<queries>` у маніфесті | `LSApplicationQueriesSchemes` в Info.plist |
 
-## Структура коду
+Повний список налаштувань і файлів: [документація](https://claude.ai/artifact/TjN4Y2yVDYccx2cZYkgKLW).
+
+## Структура
 
 ```
 lib/
-  main.dart            точка входу
-  app.dart             MaterialApp і тема
-  theme.dart           кольори і тексти
-  *_controller.dart    уся логіка IPC (ChangeNotifier); UI тільки показує стан і викликає методи
-  ui/                  екран і віджети
+  shop_controller.dart   уся логіка IPC (ChangeNotifier)
+  ui/                    екран і віджети
 ```
