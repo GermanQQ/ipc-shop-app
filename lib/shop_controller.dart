@@ -8,12 +8,11 @@ import 'package:ipc_bridge/ipc_bridge.dart';
 
 import 'theme.dart';
 
-/// Уся логіка Shop: як отримати сесію від Auth різними механізмами IPC.
-/// UI лише показує стан і викликає методи.
+/// Логіка Shop: отримати сесію від Auth кожним механізмом IPC.
 class ShopController extends ChangeNotifier {
   ShopController({IpcBridge? ipc, AppLinks? appLinks})
-      : _ipc = ipc ?? IpcBridge.instance,
-        _appLinks = appLinks ?? AppLinks();
+    : _ipc = ipc ?? IpcBridge.instance,
+      _appLinks = appLinks ?? AppLinks();
 
   final IpcBridge _ipc;
   final AppLinks _appLinks;
@@ -22,34 +21,29 @@ class ShopController extends ChangeNotifier {
   final _subscriptions = <StreamSubscription<Object?>>[];
   AppLifecycleListener? _lifecycle;
 
-  /// PID процесу Shop: порівнюємо з PID Auth у відповідях.
   int? pid;
 
-  /// Сесія, отримана від Auth. Обидва null — гість.
+  /// Сесія від Auth; null — гість.
   String? account;
   String? token;
 
   bool get signedIn => account != null && token != null;
 
-  /// Чи підключені ми до сервісів Auth (Android).
+  // Android: підключення до сервісів Auth
   bool messengerBound = false;
   bool aidlBound = false;
 
-  /// Хто залогінений в Auth за останньою відповіддю (Messenger на Android, App Group на iOS).
+  /// Остання відповідь «хто залогінений» (Messenger або App Group).
   String? authAnswer;
 
-  /// state останнього запиту входу: Auth має повернути його без змін.
+  /// Одноразовий state запиту входу. Відповідь з іншим state відкидаємо.
   String? _pendingState;
 
-  /// Запит входу для Auth: authdemo://login?client=Shop&callback=shopdemo://auth&state=…
-  ///
-  /// state — випадковий рядок на кожен запит. Відповідь без нього або з іншим state
-  /// (наприклад, підкинута чужим застосунком через shopdemo://auth?token=…) відкидаємо.
   static String loginUrl(String state) => Uri(
-        scheme: IpcIds.authScheme,
-        host: 'login',
-        queryParameters: {'client': 'Shop', 'callback': '${IpcIds.shopScheme}://auth', 'state': state},
-      ).toString();
+    scheme: IpcIds.authScheme,
+    host: 'login',
+    queryParameters: {'client': 'Shop', 'callback': '${IpcIds.shopScheme}://auth', 'state': state},
+  ).toString();
 
   static String _newState() {
     final random = Random.secure();
@@ -60,13 +54,11 @@ class ShopController extends ChangeNotifier {
     _ipc.pid().then((p) => _update(() => pid = p));
     _subscriptions
       ..add(_ipc.events.listen(_onIpcEvent))
-      // Результат входу: Auth повертає користувача через shopdemo://auth?account=…&token=…
       ..add(_appLinks.uriLinkStream.listen(_onDeepLink));
 
     if (Platform.isIOS) {
       log.call('observeDarwinNotification', () => _ipc.observeDarwinNotification(IpcIds.darwinSessionChanged));
-      // У фоні Shop призупинений і може пропустити Darwin-сповіщення, тому при поверненні
-      // перечитуємо спільний Keychain самі.
+      // Призупинений Shop пропускає Darwin-сигнал, тому перечитуємо при поверненні.
       _lifecycle = AppLifecycleListener(onResume: () => signInFromKeychain(reason: 'повернення у Shop'));
     }
   }
@@ -81,21 +73,21 @@ class ShopController extends ChangeNotifier {
     super.dispose();
   }
 
-  // ───────────────────────── Обидві платформи: вхід через Auth ─────────────────────────
+  // ── Вхід через Auth (обидві платформи) ──
 
-  /// Відкриває Auth із запитом входу; відповідь прийде deep link-ом у [_onDeepLink].
+  /// Відповідь прийде в [_onDeepLink].
   Future<void> loginViaAuth() {
     final url = loginUrl(_pendingState = _newState());
     return log.call('openUrl $url', () => _ipc.openUrl(url));
   }
 
-  /// Android: просто відкрити Auth за назвою пакета. iOS: поверне UNSUPPORTED.
-  Future<void> launchAuth() => log.call(
-      'launchApp', () => _ipc.launchApp(Platform.isIOS ? IpcIds.authBundleId : IpcIds.authPackage));
+  /// На iOS поверне UNSUPPORTED.
+  Future<void> launchAuth() =>
+      log.call('launchApp', () => _ipc.launchApp(Platform.isIOS ? IpcIds.authBundleId : IpcIds.authPackage));
 
   Future<void> checkCanOpenAuth() => log.call('canOpenUrl', () => _ipc.canOpenUrl('${IpcIds.authScheme}://'));
 
-  // ───────────────────────── Android: Messenger ─────────────────────────
+  // ── Android: Messenger ──
 
   Future<void> connectMessenger() => log.call('messengerConnect', () => _ipc.messengerConnect(IpcIds.authPackage));
 
@@ -104,7 +96,6 @@ class ShopController extends ChangeNotifier {
     _update(() => messengerBound = false);
   }
 
-  /// «Хто залогінений?» — запит і відповідь через Messenger.
   Future<void> askWhoIsLoggedIn() async {
     final answer = await log.call('Messenger «хто залогінений?»', _ipc.messengerWhoIsLoggedIn);
     if (answer == null) return;
@@ -114,7 +105,7 @@ class ShopController extends ChangeNotifier {
     });
   }
 
-  // ───────────────────────── Android: AIDL ─────────────────────────
+  // ── Android: AIDL ──
 
   Future<void> connectAidl() => log.call('aidlConnect', () => _ipc.aidlConnect(IpcIds.authPackage));
 
@@ -123,7 +114,7 @@ class ShopController extends ChangeNotifier {
     _update(() => aidlBound = false);
   }
 
-  /// Бере токен в Auth через AIDL. [knownAccount] приходить у push «login:<акаунт>».
+  /// [knownAccount] приходить у push `login:<акаунт>`.
   Future<void> getTokenViaAidl({String? knownAccount}) async {
     final result = await log.call('AIDL getToken()', _ipc.aidlGetToken);
     if (result == null) return;
@@ -131,21 +122,18 @@ class ShopController extends ChangeNotifier {
     if (token == null) return _setSession(null, null, via: 'AIDL getToken()');
 
     _setSession(knownAccount ?? account ?? 'користувач $authName', token, via: 'AIDL getToken()');
-    // Назва акаунта невідома: дізнаємось її через Messenger.
     if (knownAccount == null && messengerBound) await askWhoIsLoggedIn();
   }
 
-  // ───────────────────────── Android: Broadcast ─────────────────────────
+  // ── Android: Broadcast ──
 
-  /// «Вийти всюди»: broadcast без відповіді. Auth сам повідомить інших клієнтів.
   Future<void> logoutEverywhere() async {
     await log.call('sendBroadcast(LOGOUT)', () => _ipc.sendLogoutBroadcast(IpcIds.authPackage));
     _setSession(null, null, via: 'вийшли самі');
   }
 
-  // ───────────────────────── iOS: Keychain + App Group ─────────────────────────
+  // ── iOS: Keychain і App Group ──
 
-  /// «Увійти без пароля»: токен зі спільного Keychain, акаунт зі спільної App Group.
   Future<void> signInFromKeychain({required String reason}) async {
     final token = await log.call('keychainRead ($reason)', () => _ipc.keychainRead(IpcIds.sharedTokenKey));
     final account = await readAccountFromAppGroup();
@@ -153,15 +141,14 @@ class ShopController extends ChangeNotifier {
   }
 
   Future<String?> readAccountFromAppGroup() async {
-    final shared = await log.call('appGroupRead', () => _ipc.appGroupRead(IpcIds.sharedAccountKey));
-    final account = _nonEmpty(shared?.userDefaults ?? shared?.file);
+    final account = _nonEmpty(
+      await log.call<String?>('appGroupRead', () => _ipc.appGroupRead(IpcIds.sharedAccountKey)),
+    );
     _update(() => authAnswer = account ?? 'ніхто');
     return account;
   }
 
-  Future<void> showKeychainGroup() => log.call('keychainAccessGroup', _ipc.keychainAccessGroup);
-
-  // ───────────────────────── вхідні події ─────────────────────────
+  // ── Вхідні події ──
 
   void _onDeepLink(Uri uri) {
     if (uri.host != 'auth') return;
@@ -170,7 +157,7 @@ class ShopController extends ChangeNotifier {
     if (expected == null || uri.queryParameters['state'] != expected) {
       return log.add(IpcLogKind.error, 'відкинуто: state не збігається з нашим запитом');
     }
-    _pendingState = null; // одноразовий
+    _pendingState = null;
     final error = uri.queryParameters['error'];
     if (error != null) return log.add(IpcLogKind.error, 'вхід відхилено: $error');
     _setSession(uri.queryParameters['account'], uri.queryParameters['token'], via: 'deep link');
@@ -192,7 +179,6 @@ class ShopController extends ChangeNotifier {
           case AuthPushLogout():
             _setSession(null, null, via: 'push від $authName');
           case AuthPushLogin(:final account):
-            // Auth повідомив, хто увійшов: одразу просимо токен тим самим AIDL-з'єднанням.
             getTokenViaAidl(knownAccount: account);
           case null:
             break;
@@ -201,8 +187,6 @@ class ShopController extends ChangeNotifier {
         signInFromKeychain(reason: 'Darwin notification');
     }
   }
-
-  // ───────────────────────── стан ─────────────────────────
 
   void _setSession(String? newAccount, String? newToken, {required String via}) {
     final a = _nonEmpty(newAccount);
