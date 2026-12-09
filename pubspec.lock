@@ -138,7 +138,7 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "78bf5fd2540afe646a5d08d9dd05c4284d278b92"
+      resolved-ref: "1b56087b52536d6fcda907d890ad42bc04a0cfd3"
       url: "https://github.com/GermanQQ/ipc-bridge.git"
     source: git
     version: "0.0.1"
